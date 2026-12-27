@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ckb" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HMT — نرخی پارچە و ئێکسوارات</title>
+<style>
+:root{color-scheme:light;--bg:#eef2f3;--card:#fff;--ink:#12262b;--mute:#54696f;--accent:#00705f;--on:#fff;--line:#cfdbde}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0e1a1d;--card:#172a2f;--ink:#e6f0f1;--mute:#9db3b8;--accent:#4fd1b5;--on:#06211c;--line:#2c454b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans Arabic',Tahoma,sans-serif;line-height:1.6}
+main{max-width:640px;margin:auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{font-size:1.5rem;margin:0}
+small{display:block;color:var(--mute);font-size:.85rem}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.main{background:var(--accent);color:var(--on);font-weight:600}
+input,select{width:100%}
+#q{margin:14px 0 8px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+nav [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+form{display:grid;gap:8px;background:var(--card);padding:12px;border-radius:10px;margin-bottom:12px}
+[hidden]{display:none!important}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:center;background:var(--card);padding:10px;border-bottom:1px solid var(--line)}
+.pic{width:64px;height:64px;border-radius:8px;object-fit:cover;display:grid;place-items:center;background:var(--bg);font-size:1.6rem}
+.price{color:var(--accent);font-weight:800;white-space:nowrap}
+.act{grid-column:1/-1;display:flex;gap:6px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>HMT<small>پارچە و ئێکسواراتی مۆبایل</small></h1><button id="mode">خاوەن دوکان</button></header>
+
+<form id="login" hidden>
+<input id="em" type="email" placeholder="ئیمەیڵ" required dir="ltr">
+<input id="pw" type="password" placeholder="وشەی نهێنی" required dir="ltr">
+<button class="main">چوونەژوورەوە</button>
+<small id="lmsg"></small>
+</form>
+
+<input id="q" type="search" placeholder="بگەڕێ…">
+<nav id="cats"></nav>
+
+<form id="f" hidden>
+<input id="n" placeholder="ناوی شت" required maxlength="100">
+<input id="p" inputmode="numeric" placeholder="نرخ بە دینار" required>
+<select id="c"><option>پارچەی یەدەک</option><option>ئێکسوارات</option></select>
+<label>وێنە (ئارەزوومەندانە)<input id="img" type="file" accept="image/*"></label>
+<button class="main" id="save">زیادکردن</button>
+<button type="button" id="cancel" hidden>پاشگەزبوونەوە</button>
+<small id="msg"></small>
+</form>
+
+<small id="state">چاوەڕێ بکە…</small>
+<ul id="list"></ul>
+</main>
+
+<script type="module">
+const V='https://www.gstatic.com/firebasejs/13.4.0/';
+const $=id=>document.getElementById(id);
+const OWNER='TDez0QYyMBP45SQDOFXUEoZ5I903';
+const S='پارچەی یەدەک', A='ئێکسوارات';
+let items=[], owner=false, cat='هەموو', edit=null, del=null, loaded=false;
+try{
+const {initializeApp}=await import(V+'firebase-app.js');
+const F=await import(V+'firebase-firestore.js');
+const U=await import(V+'firebase-auth.js');
+const app=initializeApp({
+ apiKey:"AIzaSyBYJYskguvBH7dpYaz7tGM_JU1WxjvtbMU",
+ authDomain:"hmt-shoping.firebaseapp.com",
+ projectId:"hmt-shoping",
+ storageBucket:"hmt-shoping.firebasestorage.app",
+ messagingSenderId:"98373709517",
+ appId:"1:98373709517:web:fbbced26bc9a24ae268384"});
+const db=F.getFirestore(app), auth=U.getAuth(app), col=F.collection(db,'items');
+
+function el(t,cls,txt){const x=document.createElement(t);if(cls)x.className=cls;if(txt!=null)x.textContent=txt;return x}
+function reset(){edit=null;$('f').reset();$('save').textContent='زیادکردن';$('cancel').hidden=true}
+function draw(){
+ $('cats').replaceChildren(...['هەموو',S,A].map(k=>{const b=el('button','',k);b.setAttribute('aria-pressed',k===cat);b.onclick=()=>{cat=k;draw()};return b}));
+ const q=$('q').value.trim().toLowerCase();
+ const show=items.filter(i=>(cat==='هەموو'||i.c===cat)&&String(i.n).toLowerCase().includes(q));
+ $('list').replaceChildren(...show.map(i=>{
+  const li=el('li');let pic;
+  if(String(i.img).startsWith('data:image/')){pic=el('img','pic');pic.src=i.img;pic.alt=''}else pic=el('span','pic','📦');
+  const mid=el('div','',i.n);mid.append(el('small','',i.c));
+  li.append(pic,mid,el('span','price',Number(i.p).toLocaleString('en-US')+' د.ع'));
+  if(owner){const a=el('div','act'),e=el('button','','دەستکاری'),d=el('button','',del===i.id?'دڵنیای؟ بیسڕەوە':'سڕینەوە');
+   e.onclick=()=>{edit=i.id;$('n').value=i.n;$('p').value=i.p;$('c').value=i.c;$('save').textContent='پاشەکەوتکردن';$('cancel').hidden=false;$('f').scrollIntoView()};
+   d.onclick=async()=>{if(del!==i.id){del=i.id;draw();return}try{await F.deleteDoc(F.doc(db,'items',i.id));if(edit===i.id)reset()}catch(x){$('state').textContent='نەسڕایەوە.'}};
+   a.append(e,d);li.append(a)}
+  return li}));
+ if(loaded)$('state').textContent=show.length?'':'هیچ شتێک نییە.';
+}
+function shrink(file){return new Promise((res,rej)=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const k=Math.min(1,320/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=im.width*k;cv.height=im.height*k;cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);URL.revokeObjectURL(u);res(cv.toDataURL('image/jpeg',.75))};im.onerror=rej;im.src=u})}
+
+F.onSnapshot(col,s=>{loaded=true;items=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>b.t-a.t);draw()},
+ e=>{$('state').textContent='نەتوانرا نرخەکان بخوێنرێنەوە ('+e.code+')'});
+U.onAuthStateChanged(auth,u=>{owner=!!u&&u.uid===OWNER;$('f').hidden=!owner;if(owner)$('login').hidden=true;$('mode').textContent=u?'چوونەدەرەوە':'خاوەن دوکان';draw()});
+$('mode').onclick=()=>{if(auth.currentUser){reset();U.signOut(auth)}else $('login').hidden=!$('login').hidden};
+$('login').onsubmit=async ev=>{ev.preventDefault();$('lmsg').textContent='';
+ try{await U.signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value);$('login').reset()}
+ catch(x){$('lmsg').textContent='ئیمەیڵ یان وشەی نهێنی هەڵەیە. ('+x.code+')'}};
+$('f').onsubmit=async ev=>{ev.preventDefault();
+ const digits=$('p').value.replace(/[٠-٩۰-۹]/g,d=>d.charCodeAt(0)&15).replace(/[^0-9]/g,'');
+ if(!digits){$('msg').textContent='نرخ بە ژمارە بنووسە.';return}
+ $('save').disabled=true;$('msg').textContent='هەڵدەگیرێت…';
+ try{
+  const o={n:$('n').value.trim(),p:+digits,c:$('c').value},file=$('img').files[0];
+  if(file)o.img=await shrink(file);
+  if(edit)await F.updateDoc(F.doc(db,'items',edit),o);else await F.addDoc(col,{...o,t:Date.now()});
+  reset();$('msg').textContent='هەڵگیرا.'
+ }catch(x){$('msg').textContent='هەڵنەگیرا. دووبارە هەوڵ بدە.'}
+ $('save').disabled=false};
+$('cancel').onclick=reset;
+$('q').oninput=draw;
+}catch(e){$('state').textContent='ئەپەکە بار نەبوو. ئینتەرنێتەکەت بپشکنە.'}
+</script>
+</body>
+</html>
